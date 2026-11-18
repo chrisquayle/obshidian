@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Search notes. Plain text is case-insensitive; '#tag' matches front-matter tags or inline #tags.
+# Usage: bin/find <text>   |   bin/find '#tag'
+set -euo pipefail
+source "$(dirname "$(readlink -f "$0")")/lib.sh"
+
+[ $# -ge 1 ] && [ -n "$1" ] || { echo "Usage: $(basename "$0") <text> | '#tag'" >&2; exit 1; }
+cd "$NOTEBOOK_DIR"
+opts=(-rl --include='*.md' --exclude-dir=templates --exclude-dir=.obsidian --exclude-dir=.git)
+
+if [[ "$1" == \#* ]]; then
+  tag="$(printf '%s' "${1#\#}" | sed 's/[][\.*^$+?(){}|/]/\\&/g')"   # escape regex chars
+  grep "${opts[@]}" -E -e "^tags: \[(.*, )?$tag(, .*)?\]$" -e "(^|[[:space:]])#$tag([[:space:]]|$)" . | sed 's|^\./||' | sort || true
+else
+  grep "${opts[@]}" -i -F -e "$1" . | sed 's|^\./||' | sort || true
+fi

@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# Runs the notebook scripts against a throwaway vault. Usage: bin/test
+set -u
+BIN="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(dirname "$BIN")"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+cp -R "$ROOT/templates" "$TMP/"
+mkdir -p "$TMP/daily"
+export NOTEBOOK_DIR="$TMP" NOTEBOOK_EDITOR=true
+TODAY="$(date +%Y-%m-%d)"
+fails=0
+
+check() { # check "description" command...
+  local desc="$1"; shift
+  if "$@" >/dev/null 2>&1; then echo "PASS  $desc"; else echo "FAIL  $desc"; fails=$((fails+1)); fi
+}
+
+# basic create
+out="$("$BIN/new" "Hello World" work ideas)"
+f="$TMP/$TODAY-hello-world.md"
+check "new: prints path" test "$out" = "$f"
+check "new: creates dated slug file" test -f "$f"
+check "new: title line" grep -qx 'title: "Hello World"' "$f"
+check "new: created line" grep -Eqx "created: ${TODAY}T[0-9]{2}:[0-9]{2}" "$f"
+check "new: tags line" grep -qx 'tags: \[work, ideas\]' "$f"
+check "new: no leftover placeholders" sh -c "! grep -q '{{' '$f'"
+
+# 1. awkward characters
+"$BIN/new" 'Re: "quotes" / slashes #1' >/dev/null
+g="$TMP/$TODAY-re-quotes-slashes-1.md"
+check "awkward title: safe filename" test -f "$g"
+check "awkward title: quotes escaped in YAML" grep -qxF 'title: "Re: \"quotes\" / slashes #1"' "$g"
+
+# 2. no overwrite
+echo "keep me" >> "$f"
+out2="$("$BIN/new" "Hello World")"
+check "same title same day: returns existing path" test "$out2" = "$f"
+check "same title same day: content kept" grep -qx "keep me" "$f"
+
+# 3. hash tags stripped
+"$BIN/new" "Tagged" '#alpha' beta >/dev/null
+check "#tag stored without #" grep -qx 'tags: \[alpha, beta\]' "$TMP/$TODAY-tagged.md"
+
+# 4. empty slug fallback
+"$BIN/new" '!!!' >/dev/null
+check "symbol-only title: slug 'note'" test -f "$TMP/$TODAY-note.md"
+
+# long title truncated to 60-char slug
+"$BIN/new" "$(printf 'word %.0s' {1..30})" >/dev/null
+long="$(ls "$TMP" | grep -E "^$TODAY-word" )"
+slug="${long#$TODAY-}"; slug="${slug%.md}"
+check "long title: slug <= 60 chars, no trailing dash" sh -c "[ ${#slug} -le 60 ] && [ '${slug%-}' = '$slug' ]"
+
+# 5. usage errors
+check "new: no title exits 1" sh -c "! '$BIN/new'"
+check "find: no args exits 1" sh -c "! '$BIN/find'"
+
+# today
+d1="$("$BIN/today")"
+check "today: creates daily note" test "$d1" = "$TMP/daily/$TODAY.md" -a -f "$TMP/daily/$TODAY.md"
+check "today: title is date" grep -qx "title: \"$TODAY\"" "$d1"
+echo "entry" >> "$d1"
+"$BIN/today" >/dev/null
+check "today: idempotent" grep -qx "entry" "$d1"
+
+# find
+check "find text: matches note" sh -c "'$BIN/find' 'keep me' | grep -q hello-world"
+check "find text: case-insensitive" sh -c "'$BIN/find' 'KEEP ME' | grep -q hello-world"
+check "find text: searches daily" sh -c "'$BIN/find' entry | grep -q 'daily/'"
+check "find #tag: matches tag" sh -c "'$BIN/find' '#alpha' | grep -q tagged"
+check "find #tag: no partial tag match" sh -c "! '$BIN/find' '#alp' | grep -q tagged"
+check "find: skips templates" sh -c "! '$BIN/find' 'date:YYYY' | grep -q templates"
+
+# review fixes
+"$BIN/new" "Special tags" 'a/b' 'r&d' 'x\1' >/dev/null 2>&1
+check "special-char tags stored verbatim" grep -qxF 'tags: [a/b, r&d, x\1]' "$TMP/$TODAY-special-tags.md"
+mkdir -p "$TMP/empty"
+check "missing template: exits non-zero" sh -c "! NOTEBOOK_DIR='$TMP/empty' '$BIN/new' Hi"
+check "missing template: no file left" sh -c "! ls '$TMP/empty' | grep -q hi"
+ln -s "$BIN/new" "$TMP/linked-new"
+check "works via symlink" sh -c "'$TMP/linked-new' Linked && test -f '$TMP/$TODAY-linked.md'"
+"$BIN/new" "C" >/dev/null
+out3="$("$BIN/new" "C++")"
+check "slug collision, different title: new file" test "$out3" = "$TMP/$TODAY-c-2.md"
+check "slug collision: original untouched" grep -qx 'title: "C"' "$TMP/$TODAY-c.md"
+out4="$("$BIN/new" "C++")"
+check "slug collision: same title reopens -2" test "$out4" = "$TMP/$TODAY-c-2.md"
+"$BIN/new" "Ver" 'v1.0' 'c++' >/dev/null
+"$BIN/new" "Verx" 'v1x0' >/dev/null
+check "find #c++: literal match" sh -c "'$BIN/find' '#c++' | grep -q -- '-ver.md'"
+check "find #v1.0: no regex dot" sh -c "! '$BIN/find' '#v1.0' | grep -q verx"
+
+echo
+[ "$fails" -eq 0 ] && echo "All tests passed" || { echo "$fails failed"; exit 1; }

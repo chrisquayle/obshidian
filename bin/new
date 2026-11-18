@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Create a note from templates/note.md and open it.
+# Usage: bin/new "Title" [tag ...]
+set -euo pipefail
+source "$(dirname "$(readlink -f "$0")")/lib.sh"
+
+[ $# -ge 1 ] && [ -n "$1" ] || { echo "Usage: $(basename "$0") \"Title\" [tag ...]" >&2; exit 1; }
+title="$1"; shift
+
+slug="$(printf '%s' "$title" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//' | cut -c1-60 | sed -E 's/-+$//')"
+[ -n "$slug" ] || slug="note"
+base="$NOTEBOOK_DIR/$(date +%Y-%m-%d)-$slug"
+
+# Reuse today's note with the same title; otherwise pick a free name (-2, -3, ...).
+path="$base.md"; n=2
+while [ -e "$path" ] && ! grep -qxF "title: \"$(yaml_escape "$title")\"" "$path"; do
+  path="$base-$n.md"; n=$((n+1))
+done
+
+if [ ! -e "$path" ]; then
+  tags=""
+  for t in "$@"; do tags="${tags:+$tags, }${t#\#}"; done
+  write_note "$NOTEBOOK_DIR/templates/note.md" "$path" "$title" "$tags"
+fi
+open_note "$path"

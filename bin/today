@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Create (if missing) and open today's daily note.
+# Usage: bin/today
+set -euo pipefail
+source "$(dirname "$(readlink -f "$0")")/lib.sh"
+
+day="$(date +%Y-%m-%d)"
+path="$NOTEBOOK_DIR/daily/$day.md"
+mkdir -p "$NOTEBOOK_DIR/daily"
+[ -e "$path" ] || write_note "$NOTEBOOK_DIR/templates/daily.md" "$path" "$day"
+open_note "$path"
