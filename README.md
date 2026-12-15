@@ -31,7 +31,13 @@ Quick notes in plain markdown with some sh scripts to make it easy to create `ne
 
 ## Scripts
 
-Run from the vault root (or add `bin/` to your `PATH`).
+Run from the vault root,or add `bin/` to your `PATH`, or add aliases to your command shell settings. E.g:
+
+```sh
+# ~./bashrc
+alias today="NOTEBOOK_EDITOR=nano ~/Documents/source/obshidian/bin/today"
+alias new='NOTEBOOK_EDITOR=nano ~/Documents/source/obshidian/bin/new'
+```
 
 | Command | Does |
 |---------|------|
