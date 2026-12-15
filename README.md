@@ -6,11 +6,12 @@ Quick notes in plain markdown with some sh scripts to make it easy to create `ne
 
 | Path | What goes there |
 |------|-----------------|
-| `*.md` (root) | Notes. Kept flat; organise with tags, not folders. |
+| `general/` (root) | General notes. Kept flat; organise with tags, not folders. |
 | `daily/` | Daily notes, `YYYY-MM-DD.md`. |
 | `templates/` | `note.md` and `daily.md`, used by the scripts and by Obsidian's Templates / Daily notes plugins. |
 | `attachments/` | Images and pasted files (Obsidian saves here). |
 | `bin/` | Helper scripts. |
+| `canvas/` | Default location for canvas files
 
 ## Note conventions
 
